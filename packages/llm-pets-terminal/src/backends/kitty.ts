@@ -43,10 +43,16 @@ export function freeImages(): Buffer {
   return graphicsCommand("a=d,d=A,q=2");
 }
 
-export function drawSequence(row: number, column: number, imageId: number): Buffer {
+// The image travels with every placement. Clearing the screen (ED2) or
+// switching to the alternate screen makes the terminal drop images, and with
+// q=2 a placement of a missing image fails silently, so a frame sent only once
+// leaves a hole in the animation. It is sent before the delete because Konsole
+// can paint between the delete and the placement.
+export function drawSequence(row: number, column: number, imageId: number, png: Buffer): Buffer {
   return Buffer.concat([
     terminal.SYNC_BEGIN,
     terminal.SAVE_CURSOR,
+    transmitFrame(imageId, png),
     deletePlacements(),
     Buffer.from(`\x1b[${row};${column}H`),
     placeFrame(imageId),
@@ -124,7 +130,7 @@ export class KittyBackend {
   private readonly cache: FrameCache;
   private indices: number[] = [];
   private imageIds = new Map<number, number>();
-  private transmitted = new Set<number>();
+  private readonly pngs = new Map<number, Buffer>();
   private ready: Promise<void>;
 
   constructor(
@@ -148,19 +154,19 @@ export class KittyBackend {
     await this.ready;
     const animation = this.cache.sheet.animation(state);
     const index = animation.frames[animationIndex] ?? animation.frames[0] ?? 0;
-    if (!this.transmitted.has(index)) {
-      const png = readFileSync(await this.cache.pathFor(index));
-      terminal.writeAll(this.ttyFd, transmitFrame(this.imageIds.get(index) ?? IMAGE_ID_BASE + index, png));
-      this.transmitted.add(index);
-    }
     const placement = terminal.region(this.ttyFd, this.cache.widthPx, this.cache.heightPx);
     if (!placement) {
       return;
     }
+    let png = this.pngs.get(index);
+    if (!png) {
+      png = readFileSync(await this.cache.pathFor(index));
+      this.pngs.set(index, png);
+    }
     const [row, column] = placement;
     terminal.writeAll(
       this.ttyFd,
-      drawSequence(row, column, this.imageIds.get(index) ?? IMAGE_ID_BASE + index)
+      drawSequence(row, column, this.imageIds.get(index) ?? IMAGE_ID_BASE + index, png)
     );
   }
 

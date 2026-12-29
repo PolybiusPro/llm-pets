@@ -103,8 +103,17 @@ transparent pixels.
 
 ## Delete the previous kitty placement
 
-Placements stack. Delete with lowercase `a=d,d=a`. Transmit frames lazily.
+Placements stack. Delete with lowercase `a=d,d=a`.
 Every `_G` command includes `q=2`.
+
+## Terminals forget kitty images
+
+Ghostty frees images on a full screen clear (`CSI 2 J`) and stores them per
+screen, so entering the alternate screen (`CSI ? 1049 h`) starts empty. Agents
+do both. `q=2` hides the resulting placement failures and the daemon cannot
+read replies, so never remember which frames were sent. Send the frame with
+every placement, inside the same synchronized write, and send it before the
+delete: Konsole can paint between the delete and the placement.
 
 ## Sixel cannot animate transparency here
 
